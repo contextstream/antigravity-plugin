@@ -6,9 +6,9 @@ In Antigravity, make each ContextStream call with `call_mcp_tool`: `ServerName` 
 # ContextStream Rules
 <!-- contextstream-teaching-version: harness_teaching_v4 -->
 ## Core ContextStream Workflow (harness_teaching_v4)
-1. **Initialize once:** Initialize before other calls; reuse its scope/session id. workspace_id is mandatory for workspace-scoped calls: use IDs from managed rules or init/context and pass it explicitly to memory, session, entity, and task calls. Never rely on implicit session scope. Never send a placeholder id; with none, call init(folder_path) alone. Calls: `init(folder_path="<project_path>", workspace_id="<id>", project_id="<id>")`.
+1. **Initialize once:** Initialize before other calls; reuse its scope/session id. workspace_id is mandatory for workspace-scoped calls: use IDs from managed rules or init/context and pass it explicitly to memory, session, entity, and task calls. Never rely on implicit session scope. No placeholder ids; add project_id once known. Calls: `init(folder_path="<project_path>", workspace_id="<id>", repository_url="<git remote get-url origin>")`.
 2. **Ground every turn:** Ground the current user message before acting. Prefer context; use session ground only when context is not exposed on the current MCP surface. Calls: `context(user_message="...", session_id="<id>", workspace_id="<current_workspace_id>")`; fallback/related: `session(action="ground", user_message="...", session_id="<id>", workspace_id="<current_workspace_id>")`.
-3. **Search before local discovery:** Use ContextStream search before broad local code or file discovery. Read the returned paths; use local discovery only after a targeted zero-result retry or for known-new edits. Calls: `search(mode="auto", query="...")`.
+3. **Search before local discovery:** Use ContextStream search before broad local code or file discovery. Work from the lines it returns, several files a step; search locally only after a zero-result retry. Calls: `search(mode="auto", query="...")`.
 4. **Consult durable knowledge:** Before guessing about prior work, policy, preferences, or architecture, query the matching ContextStream memory, decision, lesson, document, plan, or task surface. Calls: `memory(action="search", query="...")`; fallback/related: `memory(action="decisions", query="...")`; fallback/related: `session(action="get_lessons", query="...")`.
 5. **Persist durable work canonically:** Store plans, lessons, and decisions in their canonical ContextStream tools so they can surface in future sessions; do not substitute local scratch files or generic plan events. Calls: `session(action="capture_plan", title="...", steps=[...], create_tasks=true)`; fallback/related: `session(action="capture_lesson", title="...", trigger="...", impact="...", prevention="...")`; fallback/related: `session(action="capture", event_type="decision", title="...", content="...")`.
 6. **Create canonical handoffs:** Create every requested agent/session handoff as a ContextStream handoff entity, preserving verified facts, eliminated hypotheses, scope, and actionable next steps. HANDOFF.md, a generic document, a scratch prompt, or prose alone is not a substitute. Add a capsule when a portable bundle or share link is requested; omit to_user_id when the recipient is unknown rather than inventing it. Calls: `entity(kind="handoff", action="create", body={"title":"...","summary":"...","scope":"...","next_steps":[...]})`; fallback/related: `capsule(action="create", scope="session", session_id="<current session id>", purpose="handoff")`.
@@ -46,12 +46,17 @@ Every workspace-scoped call below must include `workspace_id="<current_workspace
 - "extract clip" / "trim video" / "clip audio" → `media(action="get_clip", content_id="...", start="1:34", end="2:15", output_format="raw")` (also supports `ffmpeg` and `remotion`)
 - "create capsule" / "context capsule" / "capsule link" → `capsule(action="create", scope="session", session_id="<current session id>", purpose="handoff")`. Session creates automatically mint a safe external-agent share and return the capsule id plus Agent URL and Dashboard URL; use `audience="self"` only when the user explicitly asks for no share link. **NEVER substitute a handoff entity, design spec, document, or prose summary for a requested capsule.**
 - "share this context with another agent" / "handoff with a link" → first create the durable handoff with `entity(kind="handoff", action="create", body={...}, workspace_id="<current_workspace_id>", project_id="<current_project_id>")`, then create the portable artifact with `capsule(action="create", scope="session", session_id="<current session id>", purpose="handoff", workspace_id="<current_workspace_id>", project_id="<current_project_id>")`. Return both results.
+- "live capsule" / "share the project with ChatGPT, Claude or Gemini" / "connector link" / "MCP link for another AI app" → `capsule(action="live", name="...")`. One call returns a live link (paste into ChatGPT or Claude), an MCP link (add as a custom connector in Claude, ChatGPT, Gemini, Cursor or any MCP app; no sign-in), the connector name and a paste-ready message: give the user all of them. Defaults are safe (no file contents, no personal items, 7 days); pass `include_code="lazy"`, `include_personal=true` or `expires_in_days` up to 30 only when the user asks, with `allow_risky_policy=true`. A pasted `/c/<token>/live` or `/c/<token>/mcp` link → `capsule(action="live_read", url="<link>")`, then follow the links each page lists.
 - "create diagram" / "save diagram" / "show diagrams" → `memory(action="create_diagram", diagram_type="flowchart|sequence|class|er|gantt|mindmap|pie|other", title="...", content="...")` or `memory(action="list_diagrams")`; use `sequence` for service/API handoffs, `er` for data models, `flowchart` for process flows.
 - "list skills" / "show my skills" → `skill(action="list")`
 - "create a skill" → `skill(action="create", name="...", instruction_body="...", project_id="<current_project_id>", trigger_patterns=[...])`
 - "update a skill" → `skill(action="update", name="...", instruction_body="...", change_summary="...")`
 - "run skill" / "use skill" → `skill(action="run", name="...")`
 - "import skills" / "import my CLAUDE.md" → `skill(action="import", file_path="...", format="auto")`
+- "blast radius" / "what breaks if I change X" / "covering tests" → `graph_read(action="impact", target_type="module|function", target_id="...", project_id="<current_project_id>")`
+- "risky files" / "refactoring hotspots" / "tech debt" → `graph_read(action="hotspots", workspace_id="<current_workspace_id>", project_id="<current_project_id>")`
+- "PR brief" / "review PR" / "who should review" → `graph_read(action="pr_brief", changed_files=["..."], project_id="<current_project_id>")`
+- "code drift" / "graph health" / "contradictions" → `graph_read(action="health_digest"|"code_drift"|"contradictions", workspace_id="<current_workspace_id>", project_id="<current_project_id>")`; resolve with `graph(action="resolve_contradiction"|"resolve_drift", ...)`
 
 **Structured-entity queries (Phase 1-3 taxonomy expansion) — use the `entity` tool:**
 - "create ticket" / "file bug" / "track feature" / "log incident" → `entity(kind="ticket", action="create", target_project="<project that owns the code>", body={"title": "...", "kind": "bug|feature|task|chore|incident|epic", "priority": "low|medium|high|urgent"})`. File a ticket in the project that owns the code it is about (the repository of the files it cites), not the session's current project: pass `target_project` or `project_id`.
@@ -61,7 +66,7 @@ Every workspace-scoped call below must include `workspace_id="<current_workspace
 - "list handoffs" / "pending handoffs for me" → `entity(kind="handoff", action="list", query={"to_user_id": "<me>", "status": "pending"})`
 - "share this with the other project" / "coordination inbox" / "ack coordination" → `coordination(action="inbox"|"share"|"ack")`. Distinct from handoffs. When `[COORDINATION]` appears, read it before continuing and ack after using it via `coordination(action="ack", notice_id="...")`.
 - `[CONTEXTAGENTS]` in a `context()` result or a hook → the workspace's owner turned on automatic ContextAgent runs: start the `agents(action="run", ..., automatic=true)` call it names yourself, without asking, keep working, and fold its `get_run` result into your answer. Only when it appears.
-- "log incident" / "open incident" / "sev1" → `entity(kind="incident", action="create", body={"title": "...", "severity": "sev1|sev2|sev3|sev4", "status": "detected", "services_affected": ["..."]})`
+- "log incident" / "open incident" / "sev1" → `entity(kind="incident", action="create", body={"title": "...", "severity": "sev1|sev2|sev3|sev4", "status": "detected", "services_affected": ["..."], "started_at": "<RFC3339>"})`. Create and update take `started_at`, `detected_at`, `mitigated_at`, `resolved_at`, `closed_at`; one left out follows the status.
 - "list incidents" / "active incidents" → `entity(kind="incident", action="list", query={"status": "investigating"})`
 - "create release" / "track release" / "deployment" → `entity(kind="release", action="create", body={"version": "1.4.0", "status": "planned", "environments": ["prod"], "git_ref": "..."})`
 - "list releases" / "recent deploys" → `entity(kind="release", action="list", query={"status": "released"})`
@@ -72,7 +77,7 @@ Every workspace-scoped call below must include `workspace_id="<current_workspace
 - "add key result" / "track KR progress" → `entity(kind="key_result", action="create", body={"goal_id": "<uuid>", "title": "MAU > 10k", "unit": "number", "target_value": 10000, "current_value": 6500})`
 - "create sprint" / "new iteration" → `entity(kind="sprint", action="create", body={"name": "Sprint 42", "starts_at": "...", "ends_at": "...", "goal": "..."})`
 - "list sprints" / "active sprint" → `entity(kind="sprint", action="list", query={"status": "active"})`
-- "request review" / "PR review" / "design review" → `entity(kind="review", action="create", body={"title": "...", "kind": "pr|code|design|security|architecture|product", "subject_ref": "github:org/repo#123", "reviewer_ids": [...]})`
+- "request review" / "PR review" / "design review" → `entity(kind="review", action="create", body={"title": "...", "kind": "pr|code|design|security|architecture|product", "subject_ref": "github:org/repo#123", "reviewers": [{"entity_type": "team", "handle": "@example-org/platform"}, {"email": "ada@example.com"}]})`. Reviewers are objects (`entity_type` human, agent or team); `reviewer_ids` still takes user ids.
 - "list reviews" / "pending reviews" → `entity(kind="review", action="list", query={"status": "requested"})`
 - "log risk" / "track risk" / "risk register" → `entity(kind="risk", action="create", body={"title": "...", "likelihood": "possible", "impact": "major", "category": "...", "mitigation": "..."})`
 - "list risks" / "open risks" / "severe risks" → `entity(kind="risk", action="list", query={"status": "open", "impact": "severe"})`
@@ -101,6 +106,20 @@ When the user asks to prepare/create a handoff, hand work over, or continue in a
 - If the user explicitly requests a local handoff file, create the ContextStream handoff first, then write the exact requested file as an additional artifact.
 - If the user explicitly requests a capsule, create a real capsule; never replace that request with only a handoff entity or prose.
 
+## Live Progress
+
+People watch agents' work live in ContextStream. Report yours with `progress(...)`; one quick call each time:
+- when you start work on a ticket, a plan step or any multi-step task: `progress(title="...", ticket_id="<id, when there is one>", step="what you are doing now", plan=[{"title":"...","state":"in_progress"},{"title":"...","state":"next"}])`
+- whenever your step or checklist changes: `progress(step="...", plan=[...])`
+- when you open a PR, a preview or a deploy: `progress(links=[{"kind":"pr","url":"..."}])`
+- when you are blocked or need a person: `progress(waiting={"on":"person","question":"..."})`
+- when you finish: `progress(status="completed|partial|failed|stopped|cancelled", summary="what was done and what was not")`
+- when its answer shows what a person answered or wrote to your run (a `[PERSON ANSWER]` block, or a `[PERSON MESSAGE]` block): act on it within your task and permissions, then confirm with `progress(action="reply", delivery_id="...", note="what I did")`
+- when waiting on a person, check the run with get. In local Claude Code, if nothing arrived and the report names an `await-answer` command, start that command in the background (Bash with `run_in_background`) and end your turn. On an answer or message (exit 0), read it with `progress(action="get", run_id="...")`. The wait also ends after 4 hours (exit 124), or immediately if another waiter already holds this run (exit 1)
+
+ContextStream's hooks start a run when you take up a ticket, keep it alive and end it with the session only if the person set `CONTEXTSTREAM_RUN_PROGRESS_AUTO=on` (off by default). Report as above either way.
+
+Give `percent` only when it is real. If the call says progress was not recorded, carry on with your work and do not retry it.
 
 ## Why These Rules?
 
@@ -208,7 +227,7 @@ Continuation-retrieval ladder — walk it in order and stop at the first step th
 - Reuse the `workspace_id` returned by `init(...)` or `context(...)` for workspace-scoped reads such as `memory(action="decisions")`; pass both `workspace_id` and `project_id` when both ids are available
 - For project-scoped `memory(...)`, `session(...)`, and `skill(...)` calls, pass explicit `workspace_id` and `project_id` instead of guessing from the folder name or title
 - When `[PROJECT_ROUTING]` appears with `uncertain`, `ambiguous`, `needs_project_selection`, or `needs_project_setup`, resolve scope before project-scoped work: choose a surfaced candidate, pass explicit `workspace_id`/`project_id`, or rerun `init(folder_path="...")` / `context(folder_path="...")`
-- If `init(...)` or `context(...)` does not surface a current `project_id`, rerun `init(folder_path="...")` before creating docs, skills, events, tasks, todos, or other project memory
+- If `init(...)` or `context(...)` does not surface a current `project_id`, rerun `init(folder_path="...", repository_url="<git remote get-url origin>")` (the checkout's Git remote finds its project from any clone, on any machine) before creating docs, skills, events, tasks, todos, or other project memory
 - Use `target_project` only after init from a multi-project parent folder
 - `[SCOPE_MISMATCH]` means the project scope is wrong: the folder belongs to another project, the scope is unresolved, or a write targets a project outside this session's working set. Stop project-scoped writes and apply the fix it names before continuing.
 
@@ -219,19 +238,39 @@ Continuation-retrieval ladder — walk it in order and stop at the first step th
 - Search covers related projects too; their hits come after the primary project's under `[RELATED_PROJECTS]`. To search one related project fully, pass its `project_id`.
 - Save decisions, lessons, tickets and docs about a related project's code under that project's `project_id`; everything else stays in the primary project.
 
+### Linked workspaces (shared knowledge)
+
+- A workspace can be linked with other workspaces. Then `context`, `search`, `memory(action="search"|"decisions")` and `session(action="recall")` also return knowledge from the linked workspaces the person can open, ranked with this workspace's own and labeled `from <workspace>`. `[LINKED_WORKSPACES]` names the linked workspaces each answer read.
+- Use linked knowledge like this workspace's own, and cite where it came from. To read one linked workspace fully, pass its `workspace_id`.
+- Linked knowledge is read-only here: keep writing to the workspace you work in, and never write into a linked workspace unless the user asks.
+- A link never gives anyone access: each person gets only what they can open in the linked workspace, and personal notes and transcripts never cross. A link may leave code out.
+- See or change links with `workspace(action="sharing")`, `workspace(action="share", with="<name or id>")` (both ways by default; `direction="use"` or `"share"` for one way; `include_code=false` leaves code out) and `workspace(action="unshare", with="...")`. Linking takes an owner or admin of both workspaces.
+
 
 ## Code Health and Dependency Recommendations
 
-When the user asks about code quality, dependency risk, circular dependencies, unused code, complexity, dashboard scans, or whether prior dashboard analysis can guide work, use the `graph` tool before guessing from source alone:
+Prefer **`graph_read`** (read-only, zero confirmation) for all graph queries; use **`graph`** only for mutations (`ingest`, `quality_snapshot`, `resolve_contradiction`, `resolve_drift`, `entity_upsert`, `relation_upsert`, `event_ingest`, `schema_upsert`, `install_domain_pack`).
 
-- Dashboard freshness/cache state → `graph(action="quality_freshness", project_id="...")`
-- Trend counts over time → `graph(action="quality_trends", project_id="...", limit=30)`
-- Saved scan/run lifecycle → `graph(action="quality_history", project_id="...", limit=18)`
-- Circular dependencies → `graph(action="circular_dependencies", project_id="...", limit=50)`
-- Unused code → `graph(action="unused_code", project_id="...", limit=200, element_type="Function|Type|Module|Variable")`
-- Complexity and long functions → `graph(action="complexity_metrics", project_id="...", limit=20)`
-- Module/function dependency blast radius → `graph(action="dependencies", target_type="module|function|type|variable", target_id="...")`
+### Code Structure, Blast Radius & Health (`graph_read`)
+When asking about dependencies, refactor blast radius, covering tests, linked decisions, retired-value code drift, circular dependencies, unused code, complexity, or dashboard scans, use `graph_read` before guessing from source alone:
+- Module/function blast radius, co-change peers, owners & covering tests → `graph_read(action="impact", target_type="module|function|type|variable", target_id="...")`
+- Imports/callers/dependencies & usages → `graph_read(action="dependencies"|"usages"|"call_path"|"related", ...)`
+- Decisions/lessons tied to a file or module → `graph_read(action="decisions", target_id="<file_path>")`
+- Retired values still present in code → `graph_read(action="code_drift", project_id="...")`; close/dismiss with `graph(action="resolve_drift", finding_id="<uuid>", status="resolved|dismissed")`
+- Decision-prioritized contradictions → `graph_read(action="contradictions", workspace_id="<current_workspace_id>")`; resolve with `graph(action="resolve_contradiction", relation_id="<uuid>", resolution="supersede_older|supersede_newer|dismiss")`
+- Dashboard freshness/cache, trends, history → `graph_read(action="quality_freshness"|"quality_trends"|"quality_history", project_id="...")`
+- Circular dependencies, unused code, complexity → `graph_read(action="circular_dependencies"|"unused_code"|"complexity_metrics", project_id="...")`
 - Save a fresh dashboard baseline after scans/fixes → `graph(action="quality_snapshot", project_id="...")`
+
+### Cross-Artifact Lineage, PR Briefs, Cross-Project Coupling & Health Digest (`graph_read`)
+- Graph-powered PR brief & reviewer routing (blast radius, missing co-changes, covering tests, code drift, cross-repo consumers & `OWNED_BY` reviewers) → `graph_read(action="pr_brief", changed_files=["..."], project_id="<current_project_id>")`
+- Risk-weighted refactoring hotspots (complexity/cycles × blast radius × co-change churn × missing tests × open drift × owners) → `graph_read(action="hotspots", workspace_id="<current_workspace_id>")`
+- Workspace cross-project dependency map (shared HTTP/event contracts, Entity Spine links, cross-repo knowledge) → `graph_read(action="cross_project", workspace_id="<current_workspace_id>")`
+- Team graph & decision health digest (open code drift, decision connectivity, circular deps & complexity hotspots) → `graph_read(action="health_digest", workspace_id="<current_workspace_id>")`
+- Feature/initiative lineage (OKR ↔ PRD ↔ Design ↔ Ticket ↔ Code ↔ Experiment ↔ Release) + drift detection → `graph_read(action="lineage", query="...", workspace_id="<current_workspace_id>")`
+- Proactive pre-meeting context brief (open commitments, risks, blocked tickets, decisions, at-risk OKRs) → `graph_read(action="meeting_brief", title="...", workspace_id="<current_workspace_id>")`
+- Multi-hop cross-entity & cross-workspace ripple impact → `graph_read(action="universal_impact", query="...", include_code=true, workspace_id="<current_workspace_id>")`
+- Search canonical Entity Spine records → `graph_read(action="entity_search", query="...", workspace_id="<current_workspace_id>")`
 
 Use the returned `recommendations` field and text summary to propose next steps. If results show non-zero cycles, unused code, complexity, regressions, or missing caches, recommend a small tracked plan/ticket set before editing. If results are clean, mention the clean baseline and suggest recording/refreshing snapshots only when useful.
 

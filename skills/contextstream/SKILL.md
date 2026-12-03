@@ -15,6 +15,7 @@ In Antigravity, make each ContextStream call with `call_mcp_tool`: `ServerName` 
 The complete reference is [references/reference.md](references/reference.md) in this skill's folder. Open it with `view_file` and read the section you need:
 - Core ContextStream Workflow (harness_teaching_v4)
 - Canonical Agent Handoffs
+- Live Progress
 - Why These Rules?
 - Finding Information — Search ContextStream Knowledge, Not Just Code
 - Past Sessions Are Queryable — USE THEM
